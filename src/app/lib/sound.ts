@@ -19,7 +19,8 @@ export type SoundName =
   | 'correct'   // right answer
   | 'wrong'     // wrong answer
   | 'reveal'    // answer revealed after misses
-  | 'complete'; // module finished / celebration
+  | 'complete'  // module finished / celebration
+  | 'achievement'; // a badge/achievement just unlocked
 
 const STORAGE_KEY = 'atl-sound-muted';
 const MASTER_VOLUME = 0.95; // overall loudness (was 0.5)
@@ -213,6 +214,16 @@ const RECIPES: Record<SoundName, () => void> = {
     bell({ freq: 130.81, dur: 0.8, gain: 0.22, partials: [1, 2], reverb: 0.3 }); // C3 body
     [C5, E5, G5, C6].forEach((f, i) => bell({ freq: f, dur: 0.6, delay: i * 0.1, gain: 0.44, partials: [1, 2, 3], reverb: 0.4 }));
     [E6, G6].forEach((f, i) => bell({ freq: f, dur: 0.55, delay: 0.46 + i * 0.09, gain: 0.22, partials: [1, 2], reverb: 0.5 }));
+  },
+  // Confetti pop for a single badge unlock: a sharp party-popper crack, then a
+  // scatter of high sparkly pings trailing off as the "pieces" flutter down.
+  achievement: () => {
+    tone({ freq: 200, type: 'square', dur: 0.04, gain: 0.42, sweepTo: 55, attack: 0.001, reverb: 0.1 });
+    noiseBurst({ dur: 0.1, gain: 0.36, from: 2600, to: 500 });
+    [G6, E6, C6, A5, G5].forEach((f, i) => {
+      const jitter = Math.random() * 0.02;
+      bell({ freq: f, dur: 0.3, delay: 0.05 + i * 0.06 + jitter, gain: 0.2 - i * 0.02, partials: [1, 2], reverb: 0.35 });
+    });
   },
 };
 

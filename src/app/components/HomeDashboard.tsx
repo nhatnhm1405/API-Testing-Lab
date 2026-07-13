@@ -3,7 +3,9 @@ import { motion, AnimatePresence } from "motion/react";
 import { ArrowRight, ChevronRight, ChevronDown, AlertCircle, Check, Zap, FlaskConical, ListChecks } from "lucide-react";
 import { useIsMobile } from "./ui/use-mobile";
 import { Emoji, emojify } from "../lib/emoji";
-import { MODULES, USER_NAME, USER_STREAK, getCurrentModule } from "../data/courseData";
+import { MODULES, USER_NAME, getCurrentModule } from "../data/courseData";
+import { weekPips, todayIndex } from "../lib/progress";
+import { ACHIEVEMENTS, getUnlockedIds } from "../lib/achievements";
 
 // Deck carousel: chosen card slides aside & recedes back; the next card rises
 // from behind on the opposite side to the front.
@@ -21,10 +23,11 @@ interface HomeDashboardProps {
   completedLessons: Set<string>;
   xp: number;
   mistakes: Set<string>;
+  streak: number;
+  activeDates: string[];
 }
 
 const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-const FILLED = [true, true, true, true, true, false, false];
 
 // Short, scannable topic labels shown under each module tile — so a newcomer
 // can see what the course covers at a glance (parallel to MODULES order).
@@ -35,7 +38,7 @@ const MODULE_EMOJI = ['🔌', '🚦', '📮', '🧪'];
 // featured selection: -1 = Module 0 (Phở), 0..3 = MODULES index
 const PHO = -1;
 
-export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, xp, mistakes }: HomeDashboardProps) {
+export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, xp, mistakes, streak, activeDates }: HomeDashboardProps) {
   const isMobile = useIsMobile();
   const { index: currentIdx } = getCurrentModule(completedLessons);
   const started = MODULES.some(m => m.lessons.some(l => completedLessons.has(l.id)));
@@ -53,12 +56,6 @@ export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, 
   const initials = USER_NAME.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const welcome = (
     <div>
-      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: 'linear-gradient(135deg,#2E5BFF,#5B7BFF)', color: '#fff', borderRadius: 100, padding: '5px 13px', marginBottom: 11, boxShadow: '0 4px 12px rgba(46,91,255,.3)' }}>
-        <FlaskConical size={13} color="#fff" strokeWidth={2.6} />
-        <span style={{ fontFamily: 'var(--atl-font-body)', fontSize: '11.5px', fontWeight: 800, letterSpacing: '.06em', textTransform: 'uppercase' }}>
-          API Testing Course
-        </span>
-      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div aria-hidden="true" style={{ width: 46, height: 46, flexShrink: 0, borderRadius: '50%', background: 'linear-gradient(135deg,#2E5BFF,#8B5CF6)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'var(--atl-font-display)', fontSize: 17, fontWeight: 800, letterSpacing: '.02em', boxShadow: '0 6px 16px rgba(94,60,255,.35), inset 0 1px 0 rgba(255,255,255,.3)' }}>
           {initials}
@@ -67,20 +64,19 @@ export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, 
           <h2 style={{ fontFamily: 'var(--atl-font-display)', fontSize: isMobile ? '22px' : '24px', fontWeight: 800, color: 'var(--atl-ink)', margin: 0, letterSpacing: '-0.02em', lineHeight: 1.1 }}>
             Welcome, {USER_NAME}
           </h2>
-          <p style={{ fontFamily: 'var(--atl-font-body)', fontSize: '13px', fontWeight: 600, color: 'var(--atl-ink-faint)', margin: '3px 0 0' }}>
-            Ready for today's lesson? <Emoji e="✨" />
-          </p>
         </div>
       </div>
     </div>
   );
 
+  const pips = weekPips(activeDates);
+  const todayIdx = todayIndex();
   const streakCard = (
     <div data-tour="streak" style={{ background: 'var(--atl-surface)', borderRadius: 22, border: '1.5px solid var(--atl-hairline)', boxShadow: '0 1px 2px rgba(28,27,42,.05), 0 10px 28px rgba(28,27,42,.06)', padding: 22 }}>
       <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 14 }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontFamily: 'var(--atl-font-display)', fontSize: '40px', fontWeight: 800, color: 'var(--atl-ink)', lineHeight: 1 }}>{USER_STREAK}</span>
+            <span style={{ fontFamily: 'var(--atl-font-display)', fontSize: '40px', fontWeight: 800, color: 'var(--atl-ink)', lineHeight: 1 }}>{streak}</span>
             <Zap size={26} fill="var(--atl-streak)" color="var(--atl-streak)" strokeWidth={0} />
           </div>
           <p style={{ fontFamily: 'var(--atl-font-body)', fontSize: '13px', fontWeight: 600, color: 'var(--atl-ink-soft)', margin: '8px 0 0' }}>
@@ -91,11 +87,12 @@ export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, 
       </div>
       <div style={{ display: 'flex', gap: 6 }}>
         {DAYS.map((d, i) => {
-          const today = i === 4;
+          const today = i === todayIdx;
+          const filled = pips[i];
           return (
             <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
-              <div style={{ width: '100%', aspectRatio: '1', maxWidth: 30, borderRadius: '50%', background: FILLED[i] ? (today ? 'linear-gradient(135deg,#B9E534,#8DC21A)' : '#EAF5C3') : 'var(--atl-sunken)', border: today ? '2px solid #A0C828' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                {FILLED[i] && <Zap size={11} fill={today ? '#fff' : '#8DC21A'} color={today ? '#fff' : '#8DC21A'} strokeWidth={0} />}
+              <div style={{ width: '100%', aspectRatio: '1', maxWidth: 30, borderRadius: '50%', background: filled ? (today ? 'linear-gradient(135deg,#B9E534,#8DC21A)' : '#EAF5C3') : 'var(--atl-sunken)', border: today ? '2px solid #A0C828' : 'none', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {filled && <Zap size={11} fill={today ? '#fff' : '#8DC21A'} color={today ? '#fff' : '#8DC21A'} strokeWidth={0} />}
               </div>
               <span style={{ fontFamily: 'var(--atl-font-body)', fontSize: '10px', fontWeight: 700, color: today ? '#5A700A' : 'var(--atl-ink-faint)' }}>{d}</span>
             </div>
@@ -147,7 +144,7 @@ export function HomeDashboard({ onNavigate, onOpenModulePath, completedLessons, 
     </div>
   );
 
-  const achievements = <Achievements completedLessons={completedLessons} streak={USER_STREAK} />;
+  const achievements = <Achievements completedLessons={completedLessons} streak={streak} />;
 
   // ── layout ────────────────────────────────────────────────────────
   if (isMobile) {
@@ -213,11 +210,6 @@ function CourseHeader({ isMobile, onOpenModule, completedLessons }: {
           <ChevronDown size={16} strokeWidth={2.5} />
         </motion.span>
       </motion.button>
-      {!open && (
-        <p style={{ fontFamily: 'var(--atl-font-body)', fontSize: '12.5px', fontWeight: 600, color: 'var(--atl-ink-faint)', margin: '4px 0 0' }}>
-          What you'll learn — tap to expand
-        </p>
-      )}
       <AnimatePresence initial={false}>
         {open && (
           <motion.div key="panel" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
@@ -339,9 +331,8 @@ function FeaturedCard({ featured, dir, isMobile, completedLessons, onStart }: {
           <span style={{ fontFamily: 'var(--atl-font-body)', fontSize: '11px', fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: accent }}>{eyebrow}</span>
           <h3 style={{ fontFamily: 'var(--atl-font-display)', fontSize: isPho ? (isMobile ? '32px' : '42px') : (isMobile ? '24px' : '28px'), fontWeight: 800, color: isPho ? '#7C2D12' : 'var(--atl-ink)', margin: '6px 0 0', letterSpacing: '-0.03em', lineHeight: 1.05, textShadow: isPho ? '0 2px 0 rgba(255,255,255,.4)' : undefined }}>{title}</h3>
           {isPho && (
-            <p style={{ fontFamily: 'var(--atl-font-body)', fontSize: isMobile ? '13px' : '14px', fontWeight: 600, color: '#B47C50', margin: '6px 0 0', lineHeight: 1.4, display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <p style={{ fontFamily: 'var(--atl-font-body)', fontSize: isMobile ? '13px' : '14px', fontWeight: 600, color: '#B47C50', margin: '6px 0 0', lineHeight: 1.4, textAlign: 'center' }}>
               Learn what an API is — over a bowl of phở
-              <img src="/pho-bowl.png" alt="" aria-hidden="true" style={{ width: 20, height: 20, objectFit: 'contain', verticalAlign: 'middle' }} />
             </p>
           )}
         </div>
@@ -469,13 +460,8 @@ function Achievements({ completedLessons, streak }: { completedLessons: Set<stri
   const total = MODULES.reduce((s, m) => s + m.lessons.length, 0);
   const doneCount = MODULES.reduce((s, m) => s + m.lessons.filter(l => completedLessons.has(l.id)).length, 0);
   const modulesDone = MODULES.filter(m => m.lessons.every(l => completedLessons.has(l.id))).length;
-  const badges = [
-    { e: '🌱', label: 'First Steps',   unlocked: doneCount >= 1 },
-    { e: '🔌', label: 'API Rookie',    unlocked: modulesDone >= 1 },
-    { e: '🔥', label: '7-day Streak',  unlocked: streak >= 7 },
-    { e: '🎯', label: 'Halfway',       unlocked: doneCount >= Math.ceil(total / 2) },
-    { e: '🏆', label: 'Course Clear',  unlocked: doneCount === total },
-  ];
+  const unlockedIds = getUnlockedIds({ doneCount, total, modulesDone, streak });
+  const badges = ACHIEVEMENTS.map(a => ({ e: a.emoji, label: a.label, unlocked: unlockedIds.has(a.id) }));
   const unlocked = badges.filter(b => b.unlocked).length;
   return (
     <div style={{ background: 'var(--atl-surface)', border: '1.5px solid var(--atl-hairline)', borderRadius: 18, padding: '16px 18px', boxShadow: '0 1px 2px rgba(28,27,42,.05), 0 10px 26px rgba(28,27,42,.05)' }}>

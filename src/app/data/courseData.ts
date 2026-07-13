@@ -731,5 +731,3 @@ export const MODULES: Module[] = [
 ];
 
 export const USER_NAME   = 'Minh Nhat';
-export const USER_STREAK = 15;
-export const USER_XP     = 340;
