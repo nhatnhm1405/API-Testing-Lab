@@ -9,6 +9,7 @@ interface MascotProps {
   size?: MascotSize;
   showBubble?: boolean;
   bubbleText?: string;
+  animated?: boolean;
 }
 
 const PX: Record<MascotSize, number> = { xs: 40, sm: 56, md: 80, lg: 110 };
@@ -40,13 +41,13 @@ const YELLOW  = '#E3B341';
 const PINK     = '#FF9BB3';
 const WHITE    = '#FBFAFF';
 
-export function Mascot({ state = 'idle', size = 'md', showBubble, bubbleText }: MascotProps) {
+export function Mascot({ state = 'idle', size = 'md', showBubble, bubbleText, animated = true }: MascotProps) {
   const px = PX[size];
 
   // Screen accent colour by state.
   const accent = state === 'correct' ? GREEN : state === 'wrong' ? RED : ORANGE;
   // Eyes only blink (and the body idly hovers) while idle/thinking.
-  const blinks = state === 'idle' || state === 'thinking';
+  const blinks = animated && (state === 'idle' || state === 'thinking');
 
   return (
     <div style={{ position: 'relative', display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -71,7 +72,7 @@ export function Mascot({ state = 'idle', size = 'md', showBubble, bubbleText }: 
           }} />
         </motion.div>
       )}
-      <motion.div animate={getAnim(state)} style={{ width: px, height: px }}>
+      <motion.div animate={animated ? getAnim(state) : undefined} style={{ width: px, height: px }}>
         {/* Terminal window letterboxed inside the square footprint. */}
         <svg viewBox="0 0 100 100" width={px} height={px} xmlns="http://www.w3.org/2000/svg">
           {/* window body */}
