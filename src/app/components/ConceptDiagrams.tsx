@@ -1,17 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { ChevronLeft, ArrowRight, RotateCcw } from "lucide-react";
+import { ChevronLeft, ArrowRight } from "lucide-react";
 import { Emoji } from "../lib/emoji";
 import { PhoWaiterGame } from "./PhoWaiterGame";
 import { ApiStoryFlow } from "./ApiStoryFlow";
-import { APISimulator } from "./APISimulator";
 
 type View = 'home' | 'path' | 'lesson' | 'result' | 'skill-check' | 'diagrams';
 
 interface ConceptDiagramsProps {
   onNavigate: (v: View) => void;
-  // Leave the story and start the real lessons (Module 1, lesson 1).
-  onEnterCourse?: () => void;
+  onGameComplete?: () => void;
 }
 
 function Pill({ color, bg, label }: { color: string; bg: string; label: string }) {
@@ -157,7 +155,7 @@ function AnatomyDiagram() {
   );
 }
 
-type Stage = 'intro' | 'play' | 'transition' | 'api' | 'welcome' | 'lab' | 'recap';
+type Stage = 'intro' | 'play' | 'transition' | 'api' | 'welcome' | 'recap';
 
 // Full-bleed cinematic line that fades in, holds, then fades out and calls onDone.
 function Cinematic({ emoji, title, subtitle, tone, onDone }: {
@@ -198,23 +196,29 @@ function Cinematic({ emoji, title, subtitle, tone, onDone }: {
   );
 }
 
-export function ConceptDiagrams({ onNavigate, onEnterCourse }: ConceptDiagramsProps) {
+export function ConceptDiagrams({ onNavigate, onGameComplete }: ConceptDiagramsProps) {
   const [stage, setStage] = useState<Stage>('intro');
+  const gameCompleteNotifiedRef = useRef(false);
+
+  const notifyGameCompleteOnce = () => {
+    if (gameCompleteNotifiedRef.current) return;
+    gameCompleteNotifiedRef.current = true;
+    onGameComplete?.();
+  };
 
   const SUBTITLES: Record<Stage, string> = {
     intro:      'A phở-shop story',
     play:       'The phở story',
     transition: 'Switching to HTTP terms…',
     api:        'The API story',
-    welcome:    'You made it!',
-    lab:        'Test all four methods',
+    welcome:    'Lesson 1 unlocked',
     recap:      'The request, at a glance',
   };
 
   return (
     <div style={{ minHeight:'100%',background:'var(--atl-canvas)' }}>
       <div style={{ background:'#FFF',borderBottom:'1.5px solid #F2EFEA',padding:'14px 24px',display:'flex',alignItems:'center',gap:12,position:'sticky',top:0,zIndex:10 }}>
-        <button onClick={() => onNavigate('home')} style={{ width:36,height:36,borderRadius:'50%',background:'#F2EFEA',border:'none',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:'#6B6A7B',flexShrink:0 }}>
+        <button aria-label="Back to lesson path" onClick={() => onNavigate('path')} style={{ width:36,height:36,borderRadius:'50%',background:'#F2EFEA',border:'none',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',color:'#6B6A7B',flexShrink:0 }}>
           <ChevronLeft size={18} strokeWidth={2.5}/>
         </button>
         <div>
@@ -234,7 +238,10 @@ export function ConceptDiagrams({ onNavigate, onEnterCourse }: ConceptDiagramsPr
 
           {stage === 'play' && (
             <motion.div key="play" initial={{ opacity:0,y:16 }} animate={{ opacity:1,y:0 }} exit={{ opacity:0,y:-12 }} transition={{ duration:.35 }}>
-              <PhoWaiterGame onContinue={() => setStage('transition')} />
+              <PhoWaiterGame onContinue={() => {
+                notifyGameCompleteOnce();
+                setStage('transition');
+              }} />
             </motion.div>
           )}
 
@@ -253,32 +260,9 @@ export function ConceptDiagrams({ onNavigate, onEnterCourse }: ConceptDiagramsPr
 
           {stage === 'welcome' && (
             <Cinematic key="welcome" emoji="🚀"
-              title="Welcome to API Testing Lab"
-              subtitle="Time to send real requests yourself — let's test all four methods."
-              tone="#2E5BFF" onDone={() => setStage('lab')} />
-          )}
-
-          {stage === 'lab' && (
-            <motion.div key="lab" initial={{ opacity:0,y:16 }} animate={{ opacity:1,y:0 }} exit={{ opacity:0,y:-12 }} transition={{ duration:.35 }}
-              style={{ display:'flex',flexDirection:'column',gap:16 }}>
-              <APISimulator/>
-              {onEnterCourse && (
-                <button onClick={onEnterCourse}
-                  style={{ alignSelf:'center',display:'inline-flex',alignItems:'center',gap:8,background:'linear-gradient(135deg,#2E5BFF,#5B7BFF)',color:'#fff',border:'none',borderRadius:14,padding:'13px 24px',cursor:'pointer',fontFamily:'var(--atl-font-body)',fontSize:'15px',fontWeight:800,boxShadow:'0 4px 0 #1E3FCC, 0 10px 24px rgba(46,91,255,.35)' }}>
-                  Start Module 1 — What is an API? <ArrowRight size={18}/>
-                </button>
-              )}
-              <div style={{ display:'flex',gap:10,justifyContent:'center',flexWrap:'wrap' }}>
-                <button onClick={() => setStage('recap')}
-                  style={{ display:'inline-flex',alignItems:'center',gap:8,background:'#FFF',border:'1.5px solid #ECE8E1',borderRadius:'100px',padding:'10px 18px',cursor:'pointer',fontFamily:'var(--atl-font-body)',fontSize:'13px',fontWeight:700,color:'#6B6A7B',boxShadow:'0 1px 4px rgba(28,27,42,.06)' }}>
-                  <Emoji e="📋" /> Request anatomy reference
-                </button>
-                <button onClick={() => setStage('play')}
-                  style={{ display:'inline-flex',alignItems:'center',gap:8,background:'#FFF',border:'1.5px solid #ECE8E1',borderRadius:'100px',padding:'10px 18px',cursor:'pointer',fontFamily:'var(--atl-font-body)',fontSize:'13px',fontWeight:700,color:'#6B6A7B',boxShadow:'0 1px 4px rgba(28,27,42,.06)' }}>
-                  <RotateCcw size={14}/> Restart story
-                </button>
-              </div>
-            </motion.div>
+              title="Warm-up complete"
+              subtitle="Lesson 1 is unlocked. Finish every lesson to unlock the final lab."
+              tone="#2E5BFF" onDone={() => onNavigate('path')} />
           )}
 
           {stage === 'recap' && (
@@ -287,9 +271,9 @@ export function ConceptDiagrams({ onNavigate, onEnterCourse }: ConceptDiagramsPr
               <RequestResponseDiagram/>
               <AnatomyDiagram/>
 
-              <button onClick={() => setStage('lab')}
+              <button onClick={() => onNavigate('path')}
                 style={{ alignSelf:'center',display:'inline-flex',alignItems:'center',gap:8,background:'#FFF',border:'1.5px solid #ECE8E1',borderRadius:'100px',padding:'10px 18px',cursor:'pointer',fontFamily:'var(--atl-font-body)',fontSize:'13px',fontWeight:700,color:'#6B6A7B',boxShadow:'0 1px 4px rgba(28,27,42,.06)' }}>
-                ← Back to the Lab
+                ← Back to the Path
               </button>
             </motion.div>
           )}

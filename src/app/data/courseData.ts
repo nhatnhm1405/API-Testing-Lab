@@ -48,6 +48,41 @@ export interface PostmanData {
   explanation: string;
 }
 
+export type RequestBuilderBlockKind = 'method' | 'endpoint' | 'header' | 'body';
+export type RequestBuilderSlot = 'method' | 'endpoint' | 'headers' | 'body';
+
+export interface RequestBuilderBlock {
+  id: string;
+  kind: RequestBuilderBlockKind;
+  label: string;
+  value: string;
+  helper?: string;
+}
+
+export interface RequestBuilderStep {
+  id: string;
+  title: string;
+  goal: string;
+  mode: 'guided' | 'explore' | 'challenge';
+  required: {
+    method?: string;
+    endpoint?: string;
+    headers?: string[];
+    body?: string;
+  };
+  availableBlockIds: string[];
+  guidedTargets?: Array<{ blockId: string; slot: RequestBuilderSlot }>;
+  successExplanation: string;
+}
+
+export interface RequestBuilderData {
+  type: 'request-builder';
+  intro: string;
+  blocks: RequestBuilderBlock[];
+  steps: RequestBuilderStep[];
+  explanation: string;
+}
+
 // A Brilliant-style interactive lesson, run as three beats:
 //   1. EXPERIENCE — the learner plays with a live mini-system (no right/wrong),
 //      triggering real request→response round-trips and watching it react.
@@ -134,7 +169,7 @@ export interface InteractivePredictCheck extends InteractiveCheckBase {
 }
 export type InteractiveCheck = InteractiveConnectCheck | InteractiveChoiceCheck | InteractivePredictCheck;
 
-export type LessonData = MCQData | FillBlankData | DragCategorizeData | DragOrderData | PostmanData | InteractiveData;
+export type LessonData = MCQData | FillBlankData | DragCategorizeData | DragOrderData | PostmanData | InteractiveData | RequestBuilderData;
 
 export interface Lesson {
   id: string;
@@ -152,6 +187,8 @@ export interface Module {
   accent: string;
   accentLight: string;
   nodeColor: [string, string];
+  pathPlacement?: 'main' | 'post-final';
+  hidden?: boolean;
   lessons: Lesson[];
 }
 
@@ -165,19 +202,22 @@ export function computeModuleStatus(
   // 'completed' (all lessons done) or 'current' (still has lessons to do) —
   // nothing is locked behind a prerequisite.
   const mod = MODULES[moduleIdx];
+  if (mod.hidden) return 'locked';
   if (mod.lessons.every(l => completedLessons.has(l.id))) return 'completed';
   return 'current';
 }
 
 export function getCurrentModule(completedLessons: Set<string>) {
-  const idx = MODULES.findIndex(mod => !mod.lessons.every(l => completedLessons.has(l.id)));
-  const safeIdx = idx === -1 ? MODULES.length - 1 : idx;
+  const idx = MODULES.findIndex(mod => !mod.hidden && !mod.lessons.every(l => completedLessons.has(l.id)));
+  const lastVisibleIdx = Math.max(0, MODULES.findLastIndex(mod => !mod.hidden));
+  const safeIdx = idx === -1 ? lastVisibleIdx : idx;
   return { module: MODULES[safeIdx], index: safeIdx };
 }
 
 // Locate a lesson (and its module) by id — used by the mistakes review.
 export function findLesson(lessonId: string) {
   for (let mi = 0; mi < MODULES.length; mi++) {
+    if (MODULES[mi].hidden) continue;
     const lesson = MODULES[mi].lessons.find(l => l.id === lessonId);
     if (lesson) return { moduleIdx: mi, module: MODULES[mi], lesson };
   }
@@ -193,6 +233,7 @@ export function getLessonPrompt(data: LessonData): string {
     case 'drag-order':      return data.instruction;
     case 'postman':         return data.task;
     case 'interactive':     return data.explore.prompt;
+    case 'request-builder': return data.intro;
   }
 }
 
@@ -205,6 +246,7 @@ export function getCorrectAnswer(data: LessonData): string | null {
     case 'fill-blank':      return data.blanks.join(', ');
     case 'drag-categorize': return data.cards.map(c => `${c.text} → ${c.correctBucket}`).join(' · ');
     case 'drag-order':      return data.items.map((it, i) => `${i + 1}. ${it.text}`).join('   ');
+    case 'request-builder': return null;
     default:                return null;
   }
 }
@@ -216,6 +258,7 @@ export function getHint(data: LessonData): string {
     case 'fill-blank':      return 'Re-read the sentence and reconsider the highlighted words — each blank has one best fit.';
     case 'drag-categorize': return 'Some cards are in the wrong group. Re-read the instruction and move the highlighted ones.';
     case 'drag-order':      return 'The order isn\'t right yet. Think about which step has to happen first.';
+    case 'request-builder': return 'Build the request one part at a time: method, endpoint, headers, then body.';
     default:                return 'Take another look and try again.';
   }
 }
@@ -724,6 +767,101 @@ export const MODULES: Module[] = [
             { id: 't6', text: "Expected role 'admin', Got 'admin'", correctBucket: 'PASS' },
           ],
           explanation: 'A test PASSES when the actual response exactly matches expected (status code, values, types). Any mismatch — wrong status, wrong value — is a FAIL.',
+        },
+      },
+    ],
+  },
+
+  // POST FINAL
+  {
+    id: 'mod5',
+    title: 'Request Builder',
+    subtitle: 'Method, endpoint, headers & body',
+    outcome: 'Build and send a complete API request by hand.',
+    accent: '#EC4899',
+    accentLight: '#FCE7F3',
+    nodeColor: ['#EC4899', '#F472B6'],
+    pathPlacement: 'post-final',
+    hidden: true,
+    lessons: [
+      {
+        id: 'l5-1',
+        title: 'Build Your First API Request',
+        xp: 25,
+        data: {
+          type: 'request-builder',
+          intro: 'Build an API request by placing each part into the workbench, then send it to the simulated server.',
+          explanation: 'A useful API request combines a method, an endpoint, optional headers, and sometimes a JSON body. The server reads those parts to decide what to do.',
+          blocks: [
+            { id: 'method-get', kind: 'method', label: 'GET', value: 'GET', helper: 'Read data from the server.' },
+            { id: 'method-post', kind: 'method', label: 'POST', value: 'POST', helper: 'Create new data on the server.' },
+            { id: 'method-delete', kind: 'method', label: 'DELETE', value: 'DELETE', helper: 'Remove data from the server.' },
+            { id: 'endpoint-users', kind: 'endpoint', label: '/users', value: '/users', helper: 'The users collection.' },
+            { id: 'endpoint-products', kind: 'endpoint', label: '/products', value: '/products', helper: 'The products collection.' },
+            { id: 'endpoint-orders', kind: 'endpoint', label: '/orders', value: '/orders', helper: 'A distractor endpoint for this lesson.' },
+            { id: 'header-content-type', kind: 'header', label: 'Content-Type: application/json', value: 'Content-Type: application/json', helper: 'Tells the server the body is JSON.' },
+            { id: 'header-auth', kind: 'header', label: 'Authorization: Bearer demo-token', value: 'Authorization: Bearer demo-token', helper: 'A credential header for protected APIs.' },
+            { id: 'body-user-minh', kind: 'body', label: '{ "name": "Minh" }', value: '{\n  "name": "Minh"\n}', helper: 'JSON body for a new user.' },
+            { id: 'body-product-12', kind: 'body', label: '{ "productId": 12 }', value: '{\n  "productId": 12\n}', helper: 'JSON body for product 12.' },
+          ],
+          steps: [
+            {
+              id: 'guided-get',
+              title: 'Guided GET request',
+              goal: 'Get the list of users.',
+              mode: 'guided',
+              required: { method: 'method-get', endpoint: 'endpoint-users' },
+              availableBlockIds: ['method-get', 'method-post', 'endpoint-users', 'endpoint-products'],
+              guidedTargets: [
+                { blockId: 'method-get', slot: 'method' },
+                { blockId: 'endpoint-users', slot: 'endpoint' },
+              ],
+              successExplanation: 'GET asks the server to return data.',
+            },
+            {
+              id: 'guided-post',
+              title: 'Guided POST request',
+              goal: 'Create a user named Minh.',
+              mode: 'guided',
+              required: {
+                method: 'method-post',
+                endpoint: 'endpoint-users',
+                headers: ['header-content-type'],
+                body: 'body-user-minh',
+              },
+              availableBlockIds: ['method-get', 'method-post', 'endpoint-users', 'endpoint-products', 'header-content-type', 'body-user-minh'],
+              guidedTargets: [
+                { blockId: 'method-post', slot: 'method' },
+                { blockId: 'endpoint-users', slot: 'endpoint' },
+                { blockId: 'header-content-type', slot: 'headers' },
+                { blockId: 'body-user-minh', slot: 'body' },
+              ],
+              successExplanation: 'POST sends new data to the server.',
+            },
+            {
+              id: 'explore-mistakes',
+              title: 'Explore mistakes',
+              goal: 'Try a request and read how the server responds.',
+              mode: 'explore',
+              required: {},
+              availableBlockIds: ['method-get', 'method-post', 'method-delete', 'endpoint-users', 'endpoint-products', 'endpoint-orders', 'header-content-type', 'header-auth', 'body-user-minh', 'body-product-12'],
+              successExplanation: 'Server responses explain what each request part means. Keep adjusting the workbench and retry as much as you need.',
+            },
+            {
+              id: 'product-challenge',
+              title: 'Independent challenge',
+              goal: 'Create a product with productId 12.',
+              mode: 'challenge',
+              required: {
+                method: 'method-post',
+                endpoint: 'endpoint-products',
+                headers: ['header-content-type'],
+                body: 'body-product-12',
+              },
+              availableBlockIds: ['method-get', 'method-post', 'method-delete', 'endpoint-users', 'endpoint-products', 'endpoint-orders', 'header-content-type', 'header-auth', 'body-user-minh', 'body-product-12'],
+              successExplanation: 'The server received POST /products with JSON for productId 12, so the product was created.',
+            },
+          ],
         },
       },
     ],
