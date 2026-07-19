@@ -10,12 +10,14 @@ import { ConnectExercise } from "./InteractiveDiagram";
 import { useIsMobile } from "./ui/use-mobile";
 import { playSound } from "../lib/sound";
 import type { InteractiveData, ExploreQuery, PredictExperience } from "../data/courseData";
+import type { LessonNodeProgress } from "../types/lessonSession";
 
 interface Props {
   data: InteractiveData;
   xp: number;
   accent: string;
   onMistake: () => void;
+  onProgressChange?: (progress: LessonNodeProgress) => void;
   onComplete: (correct: boolean) => void;
 }
 
@@ -24,6 +26,7 @@ type Phase = 'answering' | 'correct' | 'wrong';
 
 const BRAND = '#2E5BFF';
 const STEP_LABELS = ['Experience', 'Concept', 'Check'];
+const INTERACTIVE_STEP_TOTAL = STEP_LABELS.length;
 
 // First-time coachmark for the Predict-&-Run check — spotlights the rows and the
 // Check button so a newcomer knows this is a "pick what you expect, then run" task.
@@ -40,7 +43,7 @@ const PREDICT_COACH: TourStep[] = [
   { anchor: 'predict-check', title: 'Run the test',         body: 'Once every row has a pick, press Check to run them — you’ll see PASS or FAIL for each.' },
 ];
 
-export function InteractiveExperience({ data, xp, accent, onMistake, onComplete }: Props) {
+export function InteractiveExperience({ data, xp, accent, onMistake, onProgressChange, onComplete }: Props) {
   const [step, setStep] = useState<Step>(0);
 
   // EXPERIENCE
@@ -73,6 +76,23 @@ export function InteractiveExperience({ data, xp, accent, onMistake, onComplete 
   // The explanation (and the answer) appear only once earned.
   const showOutcome = isCorrect || revealed;
 
+  useEffect(() => {
+    const completedStepCount =
+      step === 0
+        ? (tried.size > 0 ? 1 : 0)
+        : step === 1
+        ? 1
+        : showOutcome
+        ? 3
+        : 2;
+
+    onProgressChange?.({
+      completedStepCount,
+      totalStepCount: INTERACTIVE_STEP_TOTAL,
+      label: `Step ${Math.min(step + 1, INTERACTIVE_STEP_TOTAL)} of ${INTERACTIVE_STEP_TOTAL}`,
+    });
+  }, [onProgressChange, showOutcome, step, tried.size]);
+
   const handleCheckResult = (correct: boolean) => {
     if (!correct) { onMistake(); setWrongCount(c => c + 1); }
     playSound(correct ? 'correct' : 'wrong');
@@ -81,7 +101,14 @@ export function InteractiveExperience({ data, xp, accent, onMistake, onComplete 
 
   const goCheck    = () => setCheckTrigger(t => t + 1);
   const tryAgain   = () => { setPhase('answering'); setReady(false); setCheckTrigger(0); setAttempt(a => a + 1); };
-  const finish     = () => onComplete(isCorrect);
+  const finish     = () => {
+    onProgressChange?.({
+      completedStepCount: INTERACTIVE_STEP_TOTAL,
+      totalStepCount: INTERACTIVE_STEP_TOTAL,
+      label: `Step ${INTERACTIVE_STEP_TOTAL} of ${INTERACTIVE_STEP_TOTAL}`,
+    });
+    onComplete(isCorrect);
+  };
 
   const checkHint  = data.check.mode === 'connect'
     ? 'Trace the wire — match the job to the method that performs it.'
