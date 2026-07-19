@@ -24,14 +24,13 @@ interface Order {
   endpoint: string;
   available: boolean;
   cookMs: number;
-  patienceMs: number;
   flaky?: boolean; // the kitchen burns the first attempt → 500, must retry
 }
 
 const ORDERS: Order[] = [
-  { dish: 'Beef Phở',        endpoint: 'GET /pho/beef',    available: true,  cookMs: 3000, patienceMs: 26000 },
-  { dish: 'Chicken Phở',     endpoint: 'GET /pho/chicken', available: true,  cookMs: 3000, patienceMs: 24000, flaky: true },
-  { dish: 'Wine-stewed Phở', endpoint: 'GET /pho/wine',    available: false, cookMs: 1200, patienceMs: 21000 },
+  { dish: 'Beef Phở',        endpoint: 'GET /pho/beef',    available: true,  cookMs: 3000 },
+  { dish: 'Chicken Phở',     endpoint: 'GET /pho/chicken', available: true,  cookMs: 3000, flaky: true },
+  { dish: 'Wine-stewed Phở', endpoint: 'GET /pho/wine',    available: false, cookMs: 1200 },
 ];
 
 // Scene geometry, in % of the corridor width.
@@ -43,7 +42,7 @@ const MAX_X = 80;
 const NEAR = 14;        // how close counts as "at a station"
 const SPEED = 44;       // % of width per second
 
-type Phase = 'placing' | 'taken' | 'cooking' | 'error' | 'ready' | 'picked' | 'served' | 'failed' | 'win';
+type Phase = 'placing' | 'taken' | 'cooking' | 'error' | 'ready' | 'picked' | 'served' | 'win';
 type Carry = null | 'ticket' | 'bowl' | 'sorry';
 type Action = null | 'take' | 'give' | 'pickup' | 'serve' | 'apologize' | 'retry';
 
@@ -56,7 +55,6 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
   const [round, setRound]   = useState(0);
   const [phase, setPhase]   = useState<Phase>('placing');
   const [carry, setCarry]   = useState<Carry>(null);
-  const [patience, setPatience] = useState(1);
   const [cook, setCook]     = useState(0);
   const [served, setServed] = useState(0);
   const [seated, setSeated] = useState(false);
@@ -140,9 +138,9 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
         setPhase('picked');
         break;
       case 'serve': {
-        // Faster serve (more patience left) = more stars & a bigger tip; a live
-        // combo streak rewards keeping every guest happy.
-        const s = patience > .6 ? 3 : patience > .3 ? 2 : 1;
+        // No time pressure: every successful delivery earns full stars, while
+        // the combo still rewards completing consecutive orders.
+        const s = 3;
         const newCombo = combo + 1;
         const gained = s * 5 + (newCombo - 1) * 3;
         setStars(v => v + s);
@@ -163,7 +161,7 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
         pushLog('🔧', 'Kitchen recovering — re-cooking the order', 'retry request', PURPLE);
         break;
     }
-  }, [action, order, pushLog, patience, combo]);
+  }, [action, order, pushLog, combo]);
 
   interactRef.current = doInteract;
 
@@ -204,25 +202,6 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); };
   }, []);
-
-  // ── patience drain ─────────────────────────────────────────────
-  useEffect(() => {
-    if (!ACTIVE.includes(phase)) return;
-    // Rush hour: each later guest is a little more impatient than the last.
-    const rush = 1 + orderIdx * 0.15;
-    const id = setInterval(() => {
-      setPatience(p => Math.max(0, p - (100 / order.patienceMs) * rush));
-    }, 100);
-    return () => clearInterval(id);
-  }, [phase, order.patienceMs, orderIdx]);
-
-  useEffect(() => {
-    if (patience <= 0 && ACTIVE.includes(phase)) {
-      setPhase('failed');
-      setCombo(0); // an angry walk-out breaks the streak
-      dirRef.current = 0; setMoving(false);
-    }
-  }, [patience, phase]);
 
   // ── cooking timer ──────────────────────────────────────────────
   useEffect(() => {
@@ -266,13 +245,10 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
     setPhase('placing');
     setCarry(null);
     setCook(0);
-    setPatience(1);
     setSeated(false);
     setRetried(false);
     setLastStars(null);
   };
-
-  const retryOrder = () => startOrder(orderIdx);
 
   const replayAll = () => {
     setLog([]);
@@ -332,18 +308,6 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
           ))}
         </div>
 
-        {/* patience meter */}
-        <div style={{ flex: 1, minWidth: 140, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Emoji e={patience > .35 ? '🙂' : '😣'} size={14} />
-          <div style={{ flex: 1, height: 9, borderRadius: 100, background: '#F1EEE9', overflow: 'hidden' }}>
-            <motion.div
-              animate={{ width: `${Math.max(0, patience) * 100}%` }}
-              transition={{ duration: .12, ease: 'linear' }}
-              style={{ height: '100%', borderRadius: 100, background: patience > .5 ? '#22C55E' : patience > .25 ? '#F59E0B' : '#EF4444' }}
-            />
-          </div>
-          <span style={{ fontFamily: 'var(--atl-font-body)', fontSize: '11px', fontWeight: 700, color: '#A7A3AD', whiteSpace: 'nowrap' }}>Patience</span>
-        </div>
       </div>
 
       {/* ── scene ───────────────────────────────────────────── */}
@@ -520,17 +484,6 @@ export function PhoWaiterGame({ onContinue }: { onContinue?: () => void }) {
           )}
         </AnimatePresence>
 
-        {/* failed overlay */}
-        <AnimatePresence>
-          {phase === 'failed' && (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              style={{ position: 'absolute', inset: 0, background: 'rgba(28,27,42,.55)', backdropFilter: 'blur(2px)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, zIndex: 10, padding: 20, textAlign: 'center' }}>
-              <Emoji e="😞" size={40} />
-              <p style={{ fontFamily: 'var(--atl-font-display)', fontSize: '17px', fontWeight: 800, color: '#FFF', margin: 0 }}>The guest got tired of waiting!</p>
-              <TactileButton variant="primary" size="sm" onClick={retryOrder} icon={<RotateCcw size={14} />}>Retry this order</TactileButton>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </div>
 
       {/* ── controls ────────────────────────────────────────── */}
@@ -616,7 +569,6 @@ function CustomerActor({ round, phase, doorX, tableX, dish, available, seated, o
 
   // react to the order outcome
   useEffect(() => {
-    if (phase === 'failed') { setMode('out'); return; }
     if (phase === 'served') {
       if (available) {
         setMode('eat');
@@ -633,7 +585,7 @@ function CustomerActor({ round, phase, doorX, tableX, dish, available, seated, o
   const mood: Mood = walking ? 'idle'
     : mode === 'eat' ? 'happy'
     : phase === 'placing' ? 'wave'
-    : (phase === 'served' && !available) || phase === 'failed' ? 'sad'
+    : phase === 'served' && !available ? 'sad'
     : 'idle';
 
   const left = mode === 'out' ? doorX : mode === 'in' ? tableX : tableX;
